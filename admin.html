@@ -1492,7 +1492,7 @@ function chartTheme() {
   return { fg: (a) => `rgba(${rgb},${a})`, bg: light ? '#FFFFFF' : '#121212', border: light ? '#E5E7EB' : '#333' };
 }
 
-function RadarChart({ values, compare, height = 290 }) {
+function RadarChart({ values, compare, height = 290, labelA = '나의 플레이 스타일', labelB = '플랫폼 평균' }) {
   const ref = useRef(null);
   const chart = useRef(null);
   const theme = (useStore() || {}).theme;
@@ -1505,10 +1505,10 @@ function RadarChart({ values, compare, height = 290 }) {
       data: {
         labels: RADAR_AXES,
         datasets: [
-          { label: '나의 플레이 스타일', data: values, backgroundColor: 'rgba(255,85,0,0.38)', borderColor: '#FF5500', borderWidth: 3,
+          { label: labelA, data: values, backgroundColor: 'rgba(255,85,0,0.38)', borderColor: '#FF5500', borderWidth: 3,
             pointBackgroundColor: '#00FF66', pointBorderColor: ct.bg, pointBorderWidth: 2, pointRadius: 5, pointHoverRadius: 7 },
-          ...(compare ? [{ label: '플랫폼 평균', data: compare, backgroundColor: 'rgba(34,211,238,0.10)', borderColor: '#22D3EE',
-            borderDash: [4, 4], borderWidth: 1.8, pointRadius: 2.5, pointBackgroundColor: '#22D3EE' }] : []),
+          ...(compare ? [{ label: labelB, data: compare, backgroundColor: 'rgba(34,211,238,0.14)', borderColor: '#22D3EE',
+            borderDash: [4, 4], borderWidth: 2, pointRadius: 3.5, pointBackgroundColor: '#22D3EE' }] : []),
         ],
       },
       options: {
@@ -1528,7 +1528,7 @@ function RadarChart({ values, compare, height = 290 }) {
       },
     });
     return () => chart.current && chart.current.destroy();
-  }, [JSON.stringify(values), JSON.stringify(compare), theme]);
+  }, [JSON.stringify(values), JSON.stringify(compare), labelA, labelB, theme]);
   return <div style={{ height }} className="relative"><canvas ref={ref} /></div>;
 }
 
@@ -1648,7 +1648,7 @@ function PinGate({ onSuccess }) {
             <div key={i} className={`h-4 w-4 rounded-full border-2 transition ${err ? 'border-red-500' : i < pin.length ? 'border-brand bg-brand shadow-[0_0_12px_#FF5500]' : 'border-white/25'}`} />
           ))}
         </div>
-        <div className={`mt-3 h-4 text-xs font-bold ${err ? 'text-red-400' : 'text-white/25'}`}>{err ? 'PIN이 올바르지 않습니다. 접근이 거부되었습니다.' : '데모 PIN: 1234'}</div>
+        <div className={`mt-3 h-4 text-xs font-bold ${err ? 'text-red-400' : 'text-white/25'}`}>{err ? 'PIN이 올바르지 않습니다. 접근이 거부되었습니다.' : '인가된 매니저 전용 4자리 PIN 입력'}</div>
         <div className="mx-auto mt-4 grid max-w-[260px] grid-cols-3 gap-2.5">
           {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => <button key={d} onClick={() => press(d)} className={key}>{d}</button>)}
           <button onClick={() => setPin('')} className="h-14 rounded-2xl text-xs font-bold text-white/40 hover:bg-white/5">전체삭제</button>

@@ -1484,7 +1484,7 @@ function chartTheme() {
   return { fg: (a) => `rgba(${rgb},${a})`, bg: light ? '#FFFFFF' : '#121212', border: light ? '#E5E7EB' : '#333' };
 }
 
-function RadarChart({ values, compare, height = 290 }) {
+function RadarChart({ values, compare, height = 290, labelA = '나의 플레이 스타일', labelB = '플랫폼 평균' }) {
   const ref = useRef(null);
   const chart = useRef(null);
   const theme = (useStore() || {}).theme;
@@ -1497,10 +1497,10 @@ function RadarChart({ values, compare, height = 290 }) {
       data: {
         labels: RADAR_AXES,
         datasets: [
-          { label: '나의 플레이 스타일', data: values, backgroundColor: 'rgba(255,85,0,0.38)', borderColor: '#FF5500', borderWidth: 3,
+          { label: labelA, data: values, backgroundColor: 'rgba(255,85,0,0.38)', borderColor: '#FF5500', borderWidth: 3,
             pointBackgroundColor: '#00FF66', pointBorderColor: ct.bg, pointBorderWidth: 2, pointRadius: 5, pointHoverRadius: 7 },
-          ...(compare ? [{ label: '플랫폼 평균', data: compare, backgroundColor: 'rgba(34,211,238,0.10)', borderColor: '#22D3EE',
-            borderDash: [4, 4], borderWidth: 1.8, pointRadius: 2.5, pointBackgroundColor: '#22D3EE' }] : []),
+          ...(compare ? [{ label: labelB, data: compare, backgroundColor: 'rgba(34,211,238,0.14)', borderColor: '#22D3EE',
+            borderDash: [4, 4], borderWidth: 2, pointRadius: 3.5, pointBackgroundColor: '#22D3EE' }] : []),
         ],
       },
       options: {
@@ -1520,7 +1520,7 @@ function RadarChart({ values, compare, height = 290 }) {
       },
     });
     return () => chart.current && chart.current.destroy();
-  }, [JSON.stringify(values), JSON.stringify(compare), theme]);
+  }, [JSON.stringify(values), JSON.stringify(compare), labelA, labelB, theme]);
   return <div style={{ height }} className="relative"><canvas ref={ref} /></div>;
 }
 
@@ -1926,11 +1926,13 @@ function Onboarding() {
 /* =====================================================================
  * 9. HEADER / NAV / SETTINGS  (유저 앱 — 직원 모드 진입점 없음)
  * ===================================================================== */
-const APP_VERSION = 'v1.3.0';
+const APP_VERSION = 'v2.0.0';
 
 function Header() {
-  const { setTab, state, openGuide } = useStore();
+  const { setTab, state, openNoti } = useStore();
   const me = state.users[state.meId];
+  const liveCount = (state.matches || []).filter((m) => m.status === 'live').length;
+  const hasDot = liveCount > 0 || Boolean(state.reveal);
   return (
     <header className="sticky top-0 z-40 border-b border-white/5 bg-ink/90 backdrop-blur-xl">
       <div className="flex h-14 items-center justify-between gap-2 px-4">
@@ -1957,12 +1959,12 @@ function Header() {
           >
             <Icon name="Search" size={17} />
           </button>
-          {openGuide && (
-            <button type="button" onClick={() => { openGuide(); vibrate(6); }}
+          {openNoti && (
+            <button type="button" onClick={() => { openNoti(); vibrate(6); }}
               className="relative flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/75 transition hover:border-brand hover:text-brand active:scale-90"
-              title="이용 가이드 · 알림" aria-label="이용 가이드 보기">
+              title="알림 센터" aria-label="알림 센터">
               <Icon name="Bell" size={17} />
-              <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-brand" />
+              {hasDot && <span className="absolute right-2 top-2 h-1.5 w-1.5 animate-pulse rounded-full bg-brand" />}
             </button>
           )}
           {me && (
@@ -2176,7 +2178,7 @@ const DOCS = {
       ['수집 항목', '이름(실명), 성별, 생년월일, 닉네임, 신장 · 체중, 주 활동 지역, 주 포지션, 경기 기록'],
       ['이용 목적', '매치 출석 확인, 팀 밸런스 배정, 레이팅 · 티어 산정, 플레이 스타일 분석'],
       ['공개 범위', '실명 · 생년월일은 다른 회원에게 공개되지 않으며 닉네임 · 포지션 · 레이팅만 랭킹에 노출됩니다.'],
-      ['보관 기간', '회원 탈퇴 시 지체 없이 파기합니다. (데모 버전은 브라우저 로컬 저장소에만 저장됩니다)'],
+      ['보관 기간', '회원 탈퇴 시 지체 없이 파기합니다.'],
     ],
   },
 };
@@ -2440,13 +2442,614 @@ function ProfileEditModal({ open, onClose }) {
   );
 }
 
-/* ---------- MatchDetailModal (Image 3 & Image 4: 풀스크린 매치 상세 · AI 리포트 안내 · 하단 고정 신청하기 바) ---------- */
+/* ---------- 인터랙티브 하프코트 포지션 라인업 맵 ---------- */
+function HalfCourtLineupMap({ participants = [], users = {}, meId, onSelectPlayer }) {
+  const slots = { PG: [], SG: [], SF: [], PF: [], C: [] };
+  let gCnt = 0, fCnt = 0, cCnt = 0;
+  participants.forEach((id) => {
+    const u = users[id];
+    if (!u) return;
+    const p = u.position || 'G';
+    if (p === 'PG') { slots.PG.push(u); gCnt++; }
+    else if (p === 'SG') { slots.SG.push(u); gCnt++; }
+    else if (p === 'SF') { slots.SF.push(u); fCnt++; }
+    else if (p === 'PF') { slots.PF.push(u); fCnt++; }
+    else if (p === 'C') { slots.C.push(u); cCnt++; }
+    else if (p === 'G') { (slots.PG.length <= slots.SG.length ? slots.PG : slots.SG).push(u); gCnt++; }
+    else { (slots.SF.length <= slots.PF.length ? slots.SF : slots.PF).push(u); fCnt++; }
+  });
+
+  const needed = cCnt <= gCnt && cCnt <= fCnt ? '센터(C)' : fCnt <= gCnt ? '포워드(F)' : '가드(G)';
+  const zoneMeta = [
+    { key: 'C', label: 'C', top: '20%', left: '50%', color: '#00FF66' },
+    { key: 'PF', label: 'PF', top: '42%', left: '72%', color: '#38BDF8' },
+    { key: 'SF', label: 'SF', top: '44%', left: '24%', color: '#22D3EE' },
+    { key: 'SG', label: 'SG', top: '72%', left: '76%', color: '#FACC15' },
+    { key: 'PG', label: 'PG', top: '76%', left: '34%', color: '#FF5500' },
+  ];
+
+  return (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] font-extrabold">
+        <div className="flex items-center gap-1.5">
+          <span className="rounded-md border border-brand/40 bg-brand/15 px-2 py-0.5 text-brand">G {gCnt}명</span>
+          <span className="rounded-md border border-[#22D3EE]/40 bg-[#22D3EE]/15 px-2 py-0.5 text-[#22D3EE]">F {fCnt}명</span>
+          <span className="rounded-md border border-neon/40 bg-neon/15 px-2 py-0.5 text-neon">C {cCnt}명</span>
+        </div>
+        <span className="rounded-full border border-neon/35 bg-neon/10 px-2.5 py-0.5 text-[10px] text-neon">
+          ⚡ {needed} 포지션 추천
+        </span>
+      </div>
+
+      <div
+        className="relative h-56 w-full overflow-hidden rounded-2xl border border-white/10 bg-ink shadow-inner"
+        style={{ background: 'radial-gradient(circle at 50% 18%, rgba(255,85,0,0.22), rgba(14,16,22,0.98) 72%)' }}
+      >
+        <svg viewBox="0 0 360 220" fill="none" className="pointer-events-none absolute inset-0 h-full w-full opacity-45">
+          <rect x="10" y="8" width="340" height="204" rx="10" stroke="#FF5500" strokeWidth="1.8" />
+          <rect x="128" y="8" width="104" height="92" stroke="#00FF66" strokeWidth="1.6" fill="rgba(0,255,102,0.05)" />
+          <circle cx="180" cy="100" r="34" stroke="#00FF66" strokeWidth="1.4" strokeDasharray="4 4" />
+          <line x1="158" y1="22" x2="202" y2="22" stroke="#FFFFFF" strokeWidth="2.5" />
+          <circle cx="180" cy="32" r="7" stroke="#FF5500" strokeWidth="2" />
+          <path d="M 38 8 L 38 70 A 142 135 0 0 0 322 70 L 322 8" stroke="#22D3EE" strokeWidth="1.8" />
+          <path d="M 140 212 A 40 40 0 0 1 220 212" stroke="#FFFFFF" strokeWidth="1.2" opacity="0.35" />
+        </svg>
+
+        {zoneMeta.map((z) => {
+          const list = slots[z.key];
+          return (
+            <div
+              key={z.key}
+              style={{ top: z.top, left: z.left }}
+              className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1"
+            >
+              <span
+                className="rounded px-1.5 py-0.5 font-bebas text-[10px] font-black tracking-wider"
+                style={{ color: z.color, background: 'rgba(12,14,18,0.88)', border: `1px solid ${z.color}66` }}
+              >
+                {z.label} ({list.length})
+              </span>
+              <div className="flex items-center -space-x-1.5">
+                {list.length === 0 ? (
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-white/25 bg-black/50 text-[10px] font-bold text-white/35">+</span>
+                ) : (
+                  list.slice(0, 3).map((u) => {
+                    const isMe = u.id === meId;
+                    return (
+                      <button
+                        key={u.id}
+                        type="button"
+                        onClick={() => onSelectPlayer && onSelectPlayer(u.id)}
+                        title={`${u.nickname} (${u.rating} PT) · 클릭하여 1:1 비교`}
+                        className={`flex h-8 w-8 items-center justify-center rounded-full text-[11px] font-black shadow-lg transition hover:scale-110 active:scale-95 ${
+                          isMe ? 'ring-2 ring-neon ring-offset-1 ring-offset-ink' : ''
+                        }`}
+                        style={{
+                          background: isMe ? '#00FF66' : '#161A23',
+                          color: isMe ? '#000' : z.color,
+                          border: `2px solid ${z.color}`,
+                        }}
+                      >
+                        #{getJerseyNum(u)}
+                      </button>
+                    );
+                  })
+                )}
+                {list.length > 3 && (
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full border border-white/20 bg-panel text-[10px] font-extrabold text-white/80">
+                    +{list.length - 3}
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+
+        <div className="pointer-events-none absolute bottom-2 right-2.5 rounded-md bg-black/60 px-2 py-0.5 text-[9px] font-bold text-white/55">
+          등번호 터치 시 1:1 스탯 비교
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- 1:1 라이벌 스탯 비교 모달 (VS Mode) ---------- */
+function PlayerCompareModal({ userId, onClose }) {
+  const { state } = useStore();
+  if (!userId) return null;
+  const target = state.users[userId];
+  const me = state.users[state.meId];
+  if (!target || !me) return null;
+  const isSelf = target.id === me.id;
+  const tTarget = getTier(target.rating);
+  const myRadar = radarScores(me.totals);
+  const targetRadar = radarScores(target.totals);
+
+  const gpMe = Math.max(1, me.totals.gp);
+  const gpT = Math.max(1, target.totals.gp);
+  const wrMe = me.totals.gp ? Math.round((me.totals.wins / me.totals.gp) * 100) : 0;
+  const wrT = target.totals.gp ? Math.round((target.totals.wins / target.totals.gp) * 100) : 0;
+  const ppgMe = me.totals.gp ? +(me.totals.pts / gpMe).toFixed(1) : 0;
+  const ppgT = target.totals.gp ? +(target.totals.pts / gpT).toFixed(1) : 0;
+  const abeiMe = me.totals.gp ? +(me.totals.abei / gpMe).toFixed(1) : 0;
+  const abeiT = target.totals.gp ? +(target.totals.abei / gpT).toFixed(1) : 0;
+
+  const bars = [
+    ['공식 레이팅 (PT)', me.rating, target.rating, Math.max(me.rating, target.rating, 1500), ''],
+    ['시즌 승률 (%)', wrMe, wrT, 100, '%'],
+    ['경기당 득점 (PPG)', ppgMe, ppgT, Math.max(ppgMe, ppgT, 25), ''],
+    ['평균 ABEi 효율', abeiMe, abeiT, Math.max(abeiMe, abeiT, 40), ''],
+  ];
+
+  return (
+    <Modal open={!!userId} onClose={onClose} title={isSelf ? '🏀 내 선수 프로필' : `⚔️ 1:1 라이벌 비교 · VS ${target.nickname}`}>
+      <div className="space-y-4 p-5">
+        <div
+          className="relative overflow-hidden rounded-2xl border p-4"
+          style={{
+            borderColor: `${tTarget.color}66`,
+            background: `linear-gradient(135deg, ${tTarget.color}28, rgba(18,18,18,0.95) 70%)`,
+          }}
+        >
+          <CourtLinesSvg color={tTarget.color} opacity={0.12} className="absolute inset-0 h-full w-full" />
+          <div className="relative flex items-center gap-3.5">
+            <TierEmblem rating={target.rating} size={64} glow />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="truncate text-lg font-black text-white">{target.nickname}</span>
+                <JerseyBadge user={target} />
+                <PosChip pos={target.position} />
+              </div>
+              <div className="mt-1 text-xs font-bold text-white/60">
+                {target.height}cm · {target.weight}kg · {target.city} {target.district}
+              </div>
+              <div className="mt-1.5 flex items-center gap-2">
+                <span className="font-bebas text-2xl leading-none text-white">{target.rating} <span className="text-xs text-brand">PT</span></span>
+                <span className="text-xs font-bold text-white/55">{target.totals.wins}승 {target.totals.losses}패 ({wrT}%)</span>
+              </div>
+            </div>
+          </div>
+          {target.badges && target.badges.length > 0 && (
+            <div className="relative mt-3 flex flex-wrap gap-1.5">
+              {target.badges.map((b) => BADGES[b] && (
+                <span key={b} className="rounded-full border border-neon/40 bg-neon/10 px-2.5 py-0.5 text-[10px] font-extrabold text-neon">
+                  {BADGES[b].label}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-white/[.08] bg-ink/70 p-3.5">
+          <div className="mb-2 flex items-center justify-between text-xs font-extrabold">
+            <span className="text-brand">● 나 ({me.nickname})</span>
+            <span className="font-bebas text-sm tracking-widest text-white/40">6-AXIS VS</span>
+            <span className="text-[#22D3EE]">● {target.nickname}</span>
+          </div>
+          <RadarChart
+            values={myRadar}
+            compare={isSelf ? null : targetRadar}
+            height={250}
+            labelA={`나 (${me.nickname})`}
+            labelB={target.nickname}
+          />
+        </div>
+
+        {!isSelf && (
+          <div className="space-y-3 rounded-2xl border border-white/[.08] bg-ink/60 p-4">
+            <div className="text-xs font-extrabold text-white/60">핵심 스탯 맞대결</div>
+            {bars.map(([lbl, vA, vB, maxV, suf]) => (
+              <div key={lbl} className="space-y-1">
+                <div className="flex items-center justify-between text-xs font-extrabold">
+                  <span className={vA >= vB ? 'text-brand' : 'text-white/60'}>{vA}{suf}</span>
+                  <span className="text-[11px] font-bold text-white/45">{lbl}</span>
+                  <span className={vB >= vA ? 'text-[#22D3EE]' : 'text-white/60'}>{vB}{suf}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div className="flex h-2 justify-end overflow-hidden rounded-full bg-white/10">
+                    <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (vA / maxV) * 100)}%` }} />
+                  </div>
+                  <div className="flex h-2 justify-start overflow-hidden rounded-full bg-white/10">
+                    <div className="h-full rounded-full bg-[#22D3EE]" style={{ width: `${Math.min(100, (vB / maxV) * 100)}%` }} />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <Btn variant="ghost" className="w-full" onClick={onClose}>닫기</Btn>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- LIVE 아레나 실시간 전광판 배너 & 모달 ---------- */
+function LiveJumbotronBanner() {
+  const { state, openLive } = useStore();
+  const liveMatches = (state.matches || []).filter((m) => m.status === 'live' && m.live);
+  if (!liveMatches.length) return null;
+  const m = liveMatches[0];
+  const scoreA = m.live.teams.A.reduce((s, id) => s + ((m.live.stats[id] && m.live.stats[id].pts) || 0), 0);
+  const scoreB = m.live.teams.B.reduce((s, id) => s + ((m.live.stats[id] && m.live.stats[id].pts) || 0), 0);
+
+  return (
+    <button
+      type="button"
+      onClick={() => { openLive && openLive(m.id); vibrate(8); }}
+      className="relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-2xl border border-red-500/50 bg-gradient-to-r from-red-500/20 via-ink to-brand/20 px-4 py-3 text-left shadow-[0_0_24px_-8px_rgba(239,68,68,0.55)] transition hover:brightness-110 active:scale-[.99]"
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 text-[10px] font-black tracking-wider text-red-400">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
+          <span>LIVE ARENA 실시간 중계 중</span>
+        </div>
+        <div className="mt-0.5 truncate text-xs font-extrabold text-white">{m.court} · {m.title}</div>
+      </div>
+      <div className="flex shrink-0 items-center gap-2 rounded-xl border border-white/15 bg-black/60 px-3 py-1.5">
+        <span className="font-bebas text-2xl leading-none text-brand">{scoreA}</span>
+        <span className="font-bebas text-sm text-white/40">:</span>
+        <span className="font-bebas text-2xl leading-none text-[#22D3EE]">{scoreB}</span>
+      </div>
+    </button>
+  );
+}
+
+function LiveJumbotronModal({ matchId, onClose }) {
+  const { state, openCompare } = useStore();
+  if (!matchId) return null;
+  const m = (state.matches || []).find((x) => x.id === matchId);
+  if (!m || !m.live) return null;
+
+  const { teams, stats, onCourt, undo } = m.live;
+  const scoreA = teams.A.reduce((s, id) => s + ((stats[id] && stats[id].pts) || 0), 0);
+  const scoreB = teams.B.reduce((s, id) => s + ((stats[id] && stats[id].pts) || 0), 0);
+
+  const allIds = [...teams.A, ...teams.B];
+  let mvpId = null;
+  let mvpAbei = -999;
+  allIds.forEach((id) => {
+    const ab = calcABEi(stats[id] || {});
+    if (ab > mvpAbei) { mvpAbei = ab; mvpId = id; }
+  });
+  const mvpUser = mvpId ? state.users[mvpId] : null;
+  const recentPlays = [...(undo || [])].reverse().slice(0, 8);
+
+  return (
+    <Modal open={!!matchId} onClose={onClose} title="🔴 LIVE 아레나 전광판">
+      <div className="space-y-4 p-5">
+        <div className="relative overflow-hidden rounded-3xl border border-red-500/40 bg-ink p-5 text-center shadow-2xl">
+          <CourtLinesSvg color="#FF5500" opacity={0.14} className="absolute inset-0 h-full w-full" />
+          <div className="relative">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/15 px-3 py-0.5 text-[10px] font-black text-red-400">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" /> LIVE · {m.court}
+            </div>
+            <div className="mt-4 flex items-center justify-center gap-6">
+              <div>
+                <div className="font-bebas text-lg tracking-wider text-brand">TEAM A</div>
+                <div className="font-bebas text-6xl leading-none text-white">{scoreA}</div>
+              </div>
+              <div className="font-bebas text-2xl text-white/30">VS</div>
+              <div>
+                <div className="font-bebas text-lg tracking-wider text-[#22D3EE]">TEAM B</div>
+                <div className="font-bebas text-6xl leading-none text-white">{scoreB}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {mvpUser && (
+          <button
+            type="button"
+            onClick={() => openCompare && openCompare(mvpUser.id)}
+            className="flex w-full items-center gap-3 rounded-2xl border border-yellow-400/45 bg-yellow-400/10 px-4 py-3 text-left transition hover:brightness-110"
+          >
+            <span className="text-2xl">👑</span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[10px] font-black tracking-wider text-yellow-300">LIVE POTG · 현재 최고 활약</div>
+              <div className="truncate text-sm font-extrabold text-white">
+                {mvpUser.nickname} <span className="text-xs text-white/60">({mvpUser.position} · #{getJerseyNum(mvpUser)})</span>
+              </div>
+            </div>
+            <div className="text-right">
+              <div className="font-bebas text-2xl leading-none text-yellow-300">{mvpAbei.toFixed(1)}</div>
+              <div className="text-[9px] font-bold text-white/45">LIVE ABEi</div>
+            </div>
+          </button>
+        )}
+
+        <div className="grid grid-cols-2 gap-2.5">
+          {['A', 'B'].map((tm) => (
+            <div key={tm} className="rounded-2xl border border-white/[.07] bg-ink/70 p-3">
+              <div className={`mb-2 text-xs font-black ${tm === 'A' ? 'text-brand' : 'text-[#22D3EE]'}`}>
+                TEAM {tm} 코트 출전
+              </div>
+              <div className="space-y-1.5">
+                {(onCourt[tm] || teams[tm]).map((id) => {
+                  const u = state.users[id];
+                  const st = stats[id] || {};
+                  if (!u) return null;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => openCompare && openCompare(id)}
+                      className="flex w-full items-center justify-between rounded-xl bg-panel/80 px-2.5 py-1.5 text-left text-xs hover:bg-white/10"
+                    >
+                      <span className="truncate font-bold text-white">{u.nickname}</span>
+                      <span className="shrink-0 font-mono text-[10px] font-extrabold text-neon">
+                        {st.pts || 0}P {st.reb || 0}R {st.ast || 0}A
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="rounded-2xl border border-white/[.07] bg-ink/70 p-3.5">
+          <div className="mb-2 text-xs font-extrabold text-white/60">⚡ 실시간 플레이 로그</div>
+          {recentPlays.length === 0 ? (
+            <div className="py-4 text-center text-xs text-white/35">매니저의 첫 공식 스탯 입력을 기다리고 있어요</div>
+          ) : (
+            <div className="space-y-1.5">
+              {recentPlays.map((p, idx) => {
+                const u = state.users[p.uid];
+                return (
+                  <div key={idx} className="flex items-center justify-between rounded-xl bg-panel/70 px-3 py-1.5 text-xs">
+                    <span className="font-bold text-white/85">{u ? u.nickname : p.uid}</span>
+                    <span className="font-extrabold text-brand">{STAT_LABEL[p.key] || p.key} +{p.amount}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- 알림 센터 모달 ---------- */
+function NotificationsModal({ open, onClose }) {
+  const { state, setTab, openLive } = useStore();
+  const me = state.users[state.meId];
+  const liveMatches = (state.matches || []).filter((m) => m.status === 'live');
+  const mgrMatches = (state.matches || []).filter((m) => isManagerMatch(m) && m.status === 'open').slice(0, 3);
+  const recentGame = me && me.games && me.games[0];
+
+  return (
+    <Modal open={open} onClose={onClose} title="🔔 알림 센터">
+      <div className="space-y-3 p-5">
+        {liveMatches.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => { onClose(); openLive && openLive(m.id); }}
+            className="flex w-full items-center gap-3 rounded-2xl border border-red-500/40 bg-red-500/10 p-3.5 text-left"
+          >
+            <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-red-500" />
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-black text-red-400">LIVE 경기 중계 시작</div>
+              <div className="truncate text-xs font-bold text-white">{m.court} · 전광판 보기 →</div>
+            </div>
+          </button>
+        ))}
+
+        {recentGame && (
+          <button
+            type="button"
+            onClick={() => { onClose(); setTab('my'); }}
+            className="flex w-full items-center gap-3 rounded-2xl border border-neon/40 bg-neon/10 p-3.5 text-left"
+          >
+            <span className="text-xl">🏆</span>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-black text-neon">공식 경기 기록 반영 완료</div>
+              <div className="truncate text-xs font-bold text-white">
+                {recentGame.title} · {signed(recentGame.delta)} PT ({recentGame.after} PT)
+              </div>
+            </div>
+          </button>
+        )}
+
+        {mgrMatches.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            onClick={() => { onClose(); setTab('lobby'); }}
+            className="flex w-full items-center gap-3 rounded-2xl border border-brand/35 bg-brand/10 p-3.5 text-left"
+          >
+            <span className="text-xl">🏀</span>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-black text-brand">신규 공식 매치 오픈</div>
+              <div className="truncate text-xs font-bold text-white">{m.court} · {fmtShort(m.datetime)}</div>
+            </div>
+          </button>
+        ))}
+
+        {liveMatches.length === 0 && !recentGame && mgrMatches.length === 0 && (
+          <div className="py-10 text-center text-xs font-bold text-white/45">
+            새로운 알림이 없습니다. 매치에 신청하고 코트로 입장해 보세요!
+          </div>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/* ---------- 팀(크루) 상세 시트 & 신규 팀 만들기 모달 ---------- */
+function TeamDetailModal({ team, onClose }) {
+  const { state, toast, joinedTeamIds, toggleJoinTeam, openCompare } = useStore();
+  if (!team) return null;
+  const joined = (joinedTeamIds || []).includes(team.id);
+  const sampleRoster = Object.values(state.users || {}).slice(0, 6);
+  const avgRating = sampleRoster.length
+    ? Math.round(sampleRoster.reduce((s, u) => s + (u.rating || 1000), 0) / sampleRoster.length)
+    : 1120;
+
+  return (
+    <Modal open={!!team} onClose={onClose} title={`🏀 ${team.name}`}>
+      <div className="space-y-4 p-5">
+        <div
+          className="relative overflow-hidden rounded-2xl border p-4"
+          style={{ borderColor: `${team.color}66`, background: `linear-gradient(135deg, ${team.color}28, rgba(18,18,18,0.95) 75%)` }}
+        >
+          <CourtLinesSvg color={team.color} opacity={0.14} className="absolute inset-0 h-full w-full" />
+          <div className="relative flex items-center gap-3.5">
+            <div
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl font-bebas text-2xl font-black tracking-wider shadow-lg"
+              style={{ background: `${team.color}22`, color: team.color, border: `2px solid ${team.color}` }}
+            >
+              {team.badgeText}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-lg font-black text-white">{team.name}</div>
+              <div className="mt-0.5 text-xs font-bold text-white/65">{team.region} · {team.sport}</div>
+              <div className="mt-1.5 flex items-center gap-2">
+                <span className="rounded-md bg-white/10 px-2 py-0.5 text-[10px] font-extrabold text-white">멤버 {team.members + (joined ? 1 : 0)}명</span>
+                <span className="rounded-md border border-neon/40 bg-neon/10 px-2 py-0.5 text-[10px] font-extrabold text-neon">평균 {avgRating} PT</span>
+              </div>
+            </div>
+          </div>
+          <p className="relative mt-3 text-xs leading-relaxed text-white/75">{team.desc}</p>
+        </div>
+
+        <div>
+          <div className="mb-2 text-xs font-extrabold text-white/60">주요 활동 멤버 (터치 시 1:1 스탯 비교)</div>
+          <div className="grid grid-cols-2 gap-2">
+            {sampleRoster.map((u) => (
+              <button
+                key={u.id}
+                type="button"
+                onClick={() => openCompare && openCompare(u.id)}
+                className="flex items-center gap-2 rounded-xl border border-white/[.06] bg-ink/70 px-2.5 py-2 text-left transition hover:border-brand/40"
+              >
+                <Avatar user={u} size={28} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-bold text-white">{u.nickname}</div>
+                  <div className="text-[10px] text-white/45">{u.position} · {u.rating} PT</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <Btn variant="outline" onClick={() => { vibrate(8); toast(`${team.name} 게스트 참여 문의가 전송되었습니다 🏀`, 'success'); }}>
+            게스트 신청
+          </Btn>
+          <Btn
+            variant={joined ? 'ghost' : 'neon'}
+            onClick={() => {
+              toggleJoinTeam && toggleJoinTeam(team.id);
+              vibrate(10);
+              toast(joined ? `${team.name} 가입 신청을 취소했습니다` : `${team.name} 팀 가입 신청이 완료되었습니다! 🎉`, 'success');
+            }}
+          >
+            {joined ? '✓ 가입 신청됨 (취소)' : '팀 가입 신청'}
+          </Btn>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function CreateTeamModal({ open, onClose }) {
+  const { state, addCustomTeam, toast } = useStore();
+  const me = state.users[state.meId] || {};
+  const [name, setName] = useState('');
+  const [city, setCity] = useState(me.city || '세종특별자치시');
+  const [sport, setSport] = useState('5vs5 농구');
+  const [badgeText, setBadgeText] = useState('GT');
+  const [color, setColor] = useState('#FF5500');
+  const [desc, setDesc] = useState('');
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (name.trim().length < 2) return toast('팀 이름을 2자 이상 입력해주세요', 'error');
+    const newTeam = {
+      id: 'ct_' + Date.now().toString(36),
+      name: name.trim(),
+      region: city.replace('특별자치시', '').replace('광역시', '').replace('특별시', ''),
+      city,
+      sport,
+      members: 1,
+      badgeText: (badgeText.trim() || name.trim().slice(0, 2)).toUpperCase().slice(0, 3),
+      color,
+      desc: desc.trim() || '가비지타임 공식 데이터 기반 소셜 농구 크루입니다.',
+    };
+    addCustomTeam && addCustomTeam(newTeam);
+    vibrate(12);
+    toast(`'${newTeam.name}' 팀이 개설되었습니다! 🏀`, 'success');
+    setName('');
+    setDesc('');
+    onClose && onClose();
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="🏀 새 농구 팀(크루) 만들기">
+      <form onSubmit={submit} className="space-y-3.5 p-5">
+        <div>
+          <label className="mb-1 block text-xs font-extrabold text-white/60">팀 이름</label>
+          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={18} placeholder="예: 조치원 클러치 BC"
+            className="w-full rounded-xl border border-white/10 bg-ink px-3.5 py-2.5 text-sm font-bold outline-none focus:border-brand" />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="mb-1 block text-xs font-extrabold text-white/60">활동 지역</label>
+            <select value={city} onChange={(e) => setCity(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-ink px-3 py-2.5 text-xs font-bold outline-none focus:border-brand">
+              {Object.keys(REGIONS).map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-extrabold text-white/60">주 종목</label>
+            <select value={sport} onChange={(e) => setSport(e.target.value)}
+              className="w-full rounded-xl border border-white/10 bg-ink px-3 py-2.5 text-xs font-bold outline-none focus:border-brand">
+              <option>5vs5 농구</option>
+              <option>3vs3 스트릿</option>
+              <option>5vs5 · 3vs3</option>
+            </select>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="mb-1 block text-xs font-extrabold text-white/60">엠블럼 이니셜 (최대 3자)</label>
+            <input value={badgeText} onChange={(e) => setBadgeText(e.target.value)} maxLength={3}
+              className="w-full rounded-xl border border-white/10 bg-ink px-3.5 py-2.5 font-bebas text-lg uppercase tracking-wider outline-none focus:border-brand" />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-extrabold text-white/60">팀 대표 컬러</label>
+            <div className="flex items-center gap-1.5 pt-1.5">
+              {['#FF5500', '#00FF66', '#22D3EE', '#FACC15', '#A855F7', '#F43F5E'].map((c) => (
+                <button key={c} type="button" onClick={() => setColor(c)}
+                  className={`h-7 w-7 rounded-full border-2 transition ${color === c ? 'scale-110 border-white' : 'border-transparent'}`}
+                  style={{ background: c }} />
+              ))}
+            </div>
+          </div>
+        </div>
+        <div>
+          <label className="mb-1 block text-xs font-extrabold text-white/60">팀 소개</label>
+          <textarea value={desc} onChange={(e) => setDesc(e.target.value)} rows={2} placeholder="활동 요일, 추구하는 농구 스타일 등을 적어주세요"
+            className="w-full rounded-xl border border-white/10 bg-ink px-3.5 py-2.5 text-xs font-bold outline-none focus:border-brand" />
+        </div>
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <Btn type="button" variant="ghost" onClick={onClose}>취소</Btn>
+          <Btn type="submit" variant="neon">팀 개설하기</Btn>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/* ---------- MatchDetailModal (풀스크린 매치 상세 · 하프코트 포지션 맵 · AI 리포트 안내 · 하단 고정 신청하기 바) ---------- */
 function MatchDetailModal({ match, open, onClose }) {
-  const { state, dispatch, toast, setTab } = useStore();
-  const [secTab, setSecTab] = useState('info'); // 'info' | 'flaver' | 'court' | 'loc' | 'guide'
-  const [aiTab, setAiTab] = useState('highlight'); // 'highlight' | 'heatmap' | 'record' | 'comment'
+  const { state, dispatch, toast, setTab, favIds, toggleFav, openCompare } = useStore();
+  const [secTab, setSecTab] = useState('info');
+  const [aiTab, setAiTab] = useState('highlight');
   const [playingPreview, setPlayingPreview] = useState(false);
-  const [liked, setLiked] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -2458,6 +3061,7 @@ function MatchDetailModal({ match, open, onClose }) {
   if (!open || !match) return null;
   const m = state.matches.find((x) => x.id === match.id) || match;
   const joined = m.participants.includes(state.meId);
+  const liked = (favIds || []).includes(m.id);
   const st = matchStatus(m);
   const unlimited = isUnlimitedMatch(m);
   const left = unlimited ? 999 : Math.max(0, m.maxPlayers - m.participants.length);
@@ -2689,7 +3293,7 @@ function MatchDetailModal({ match, open, onClose }) {
                   </div>
                   {playingPreview && (
                     <span className="mt-2 rounded-full border border-neon/50 bg-black/80 px-3 py-0.5 text-[11px] font-extrabold text-neon">
-                      ⚡ 실시간 코트 트래킹 시뮬레이션 작동 중 ({aiTab.toUpperCase()})
+                      ⚡ ABEi 코트 트래킹 리포트 · {aiTab.toUpperCase()}
                     </span>
                   )}
                 </div>
@@ -2751,18 +3355,29 @@ function MatchDetailModal({ match, open, onClose }) {
             </div>
           </div>
 
-          {/* 실시간 참가 볼러(플래버) 명단 섹션 */}
-          <div id="gt-detail-sec-flaver" className="space-y-2.5">
+          {/* 실시간 참가 볼러 & 하프코트 포지션 라인업 맵 */}
+          <div id="gt-detail-sec-flaver" className="space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-black text-white">참가 볼러 ({m.participants.length}명)</h3>
+              <h3 className="text-base font-black text-white">코트 라인업 · 참가 볼러 ({m.participants.length}명)</h3>
               <span className="text-xs font-bold text-white/45">{fmtInfo.onCourt}인 코트 출전</span>
             </div>
+            <HalfCourtLineupMap
+              participants={m.participants}
+              users={state.users}
+              meId={state.meId}
+              onSelectPlayer={(uid) => openCompare && openCompare(uid)}
+            />
             <div className="grid grid-cols-2 gap-2">
               {m.participants.map((id) => {
                 const u = state.users[id];
                 if (!u) return null;
                 return (
-                  <div key={id} className="flex items-center gap-2.5 rounded-2xl border border-white/[.06] bg-ink/70 px-3 py-2.5">
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => openCompare && openCompare(id)}
+                    className="flex items-center gap-2.5 rounded-2xl border border-white/[.06] bg-ink/70 px-3 py-2.5 text-left transition hover:border-brand/45 active:scale-[.98]"
+                  >
                     <Avatar user={u} size={30} ring={id === state.meId} />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-xs font-extrabold text-white">
@@ -2773,7 +3388,7 @@ function MatchDetailModal({ match, open, onClose }) {
                         <span>{u.rating} PT</span>
                       </div>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -2798,7 +3413,7 @@ function MatchDetailModal({ match, open, onClose }) {
           </button>
           <button
             type="button"
-            onClick={() => { setLiked((v) => !v); vibrate(6); }}
+            onClick={() => { toggleFav && toggleFav(m.id); vibrate(6); }}
             aria-label="관심 매치"
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition active:scale-90 ${
               liked || joined
@@ -2847,61 +3462,6 @@ function MatchDetailModal({ match, open, onClose }) {
         </div>
       </div>
     </div>
-  );
-}
-
-/* =====================================================================
- * 10. USER: LOBBY
- * ===================================================================== */
-function DemoGuide() {
-  const { state, setTab } = useStore();
-  const [open, setOpen] = useState(false);
-  const me = state.users[state.meId];
-  const applied = state.matches.some((m) => m.participants.includes(state.meId));
-  const played = me.totals.gp > 0;
-  const viewed = played && state.seenMatchId && me.games[0] && state.seenMatchId === me.games[0].matchId;
-  const steps = [
-    { t: '온보딩 & 초기 레이팅 부여', done: true },
-    { t: '오픈 매치 참가 신청', done: applied },
-    { t: '매니저 콘솔: 팀 배정 · 터치 스탯 입력 · 공식 기록 전송', done: played },
-    { t: '마이페이지에서 티어 · 레이더 · 모멘텀 확인', done: viewed },
-  ];
-  const cur = steps.findIndex((s) => !s.done);
-  return (
-    <Card className="overflow-hidden">
-      <button onClick={() => setOpen(!open)} className="flex w-full items-center gap-2 px-4 py-3 text-left">
-        <Icon name="Sparkles" size={16} className="text-neon" />
-        <span className="text-sm font-extrabold">전체 파이프라인 체험 가이드</span>
-        <span className="ml-auto text-xs font-bold text-white/40">{steps.filter((s) => s.done).length}/4</span>
-        <Icon name="ChevronDown" size={16} className={`text-white/40 transition ${open ? 'rotate-180' : ''}`} />
-      </button>
-      {open && (
-        <div className="border-t border-white/5 px-4 pb-4 pt-3">
-          <ol className="space-y-2">
-            {steps.map((s, i) => (
-              <li key={i} className={`flex items-center gap-2.5 text-xs ${s.done ? 'text-white/40' : i === cur ? 'font-bold text-white' : 'text-white/50'}`}>
-                <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${s.done ? 'bg-neon text-black' : i === cur ? 'bg-brand text-black' : 'bg-white/10'}`}>
-                  {s.done ? <Icon name="Check" size={12} strokeWidth={3.5} /> : i + 1}
-                </span>
-                <span className={s.done ? 'line-through' : ''}>{s.t}</span>
-              </li>
-            ))}
-          </ol>
-          {cur === 1 && <p className="mt-3 rounded-lg bg-white/5 px-3 py-2 text-[11px] text-white/60">👇 아래 매치 중 하나에 <b className="text-brand">[참가 신청]</b>을 눌러보세요. (세종 금요 매치 추천)</p>}
-          {cur === 2 && (
-            <div className="mt-3 rounded-xl border border-brand/25 bg-brand/10 px-3 py-2.5 text-[11px] leading-relaxed text-white/70">
-              <b className="text-brand">🛡️ 매니저 기록 대기 중</b> · 담당 매니저가 별도의 직원 전용 콘솔에서 팀 배정 · 스탯 기록 · 공식 전송을 진행합니다. 전송되는 즉시 이 화면에 자동 반영돼요.
-            </div>
-          )}
-          {cur === 3 && (
-            <button onClick={() => setTab('my')} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-neon/15 px-3 py-2.5 text-xs font-extrabold text-neon hover:bg-neon/25">
-              <Icon name="ChartLine" size={14} /> 내 대시보드에서 결과 확인하기
-            </button>
-          )}
-          {cur === -1 && <p className="mt-3 text-[11px] font-bold text-neon">🎉 전체 파이프라인 체험 완료! 다른 매치에서도 반복해보세요.</p>}
-        </div>
-      )}
-    </Card>
   );
 }
 
@@ -3075,9 +3635,9 @@ const GUEST_HOST_TEAMS = [
 ];
 
 function MatchCard({ m, compact = false, guestMode = false }) {
-  const { state, dispatch, toast } = useStore();
+  const { state, dispatch, toast, favIds, toggleFav } = useStore();
   const [detailOpen, setDetailOpen] = useState(false);
-  const [liked, setLiked] = useState(false);
+  const liked = (favIds || []).includes(m.id);
   const addr = getCourtAddress(m, state);
   const unlimited = isUnlimitedMatch(m);
   const isMgr = isManagerMatch(m);
@@ -3244,7 +3804,7 @@ function MatchCard({ m, compact = false, guestMode = false }) {
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                setLiked((v) => !v);
+                toggleFav && toggleFav(m.id);
                 vibrate(6);
               }}
               aria-label="관심 매치"
@@ -3276,20 +3836,23 @@ const RECRUIT_TEAMS = [
 ];
 
 function LobbyPage() {
-  const { state, setTab, toast } = useStore();
+  const { state, setTab, toast, favIds, customTeams, joinedTeamIds } = useStore();
   const me = state.users[state.meId];
-  // 상단 4개 대분류 서브 탭 (Image 1, 2, 5, 6: 소셜 매치 | 게스트 | 팀 | 구장 예약)
-  const [subTab, setSubTab] = useState('social'); // 'social' | 'guest' | 'team' | 'court'
-  const [catFilter, setCatFilter] = useState('all'); // 'all' | '5vs5' | 'starter' | 'openrun'
-  const [selectedDate, setSelectedDate] = useState('all'); // 'all' or 'YYYY-MM-DD'
-  const [regionFilter, setRegionFilter] = useState('all'); // 'all' | 'my' | city
+  // 상단 4개 대분류 서브 탭 (소셜 매치 | 게스트 | 팀 | 구장 예약)
+  const [subTab, setSubTab] = useState('social');
+  const [catFilter, setCatFilter] = useState('all');
+  const [selectedDate, setSelectedDate] = useState('all');
+  const [regionFilter, setRegionFilter] = useState('all');
   const [hideClosed, setHideClosed] = useState(true);
-  const [teamSort, setTeamSort] = useState('popular'); // 'popular' | 'members'
+  const [onlyFav, setOnlyFav] = useState(false);
+  const [teamSort, setTeamSort] = useState('popular');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQ, setSearchQ] = useState('');
   const [bannerIdx, setBannerIdx] = useState(0);
   const [promoToastOpen, setPromoToastOpen] = useState(true);
   const [selectedMatchForModal, setSelectedMatchForModal] = useState(null);
+  const [selectedTeam, setSelectedTeam] = useState(null);
+  const [createTeamOpen, setCreateTeamOpen] = useState(false);
 
   const t = getTier(me.rating);
   const nt = getNextTier(me.rating);
@@ -3329,6 +3892,7 @@ function LobbyPage() {
         if (catFilter === '5vs5' && !String(m.format).includes('5vs5')) return false;
         if (catFilter === 'starter' && !String(m.recTier).includes('루키') && !String(m.recTier).includes('비기너') && !String(m.recTier).includes('전체')) return false;
         if (catFilter === 'openrun' && !unlimited) return false;
+        if (onlyFav && !(favIds || []).includes(m.id)) return false;
         if (hideClosed && (m.status !== 'open' || (!unlimited && left <= 0))) return false;
         if (regionFilter === 'my' && m.region !== me.city) return false;
         if (regionFilter !== 'all' && regionFilter !== 'my' && m.region !== regionFilter) return false;
@@ -3351,7 +3915,7 @@ function LobbyPage() {
         if (ma && mb) return (b.createdAt || 0) - (a.createdAt || 0);
         return a.datetime - b.datetime;
       });
-  }, [state.matches, subTab, catFilter, hideClosed, regionFilter, selectedDate, searchQ, me.city]);
+  }, [state.matches, subTab, catFilter, hideClosed, onlyFav, favIds, regionFilter, selectedDate, searchQ, me.city]);
 
   const totalActiveCount = state.matches.filter((m) => m.status !== 'finished' && m.status !== 'cancelled').length;
 
@@ -3376,12 +3940,13 @@ function LobbyPage() {
   }, [state.matches, state.customCourts, me.city]);
 
   const filteredTeams = useMemo(() => {
-    return RECRUIT_TEAMS.filter((tm) => {
+    const allTeams = [...(customTeams || []), ...RECRUIT_TEAMS];
+    return allTeams.filter((tm) => {
       if (regionFilter === 'my') return tm.city === me.city;
       if (regionFilter !== 'all') return tm.city === regionFilter;
       return true;
     }).sort((a, b) => (teamSort === 'members' ? b.members - a.members : 0));
-  }, [regionFilter, teamSort, me.city]);
+  }, [regionFilter, teamSort, me.city, customTeams]);
 
   const cycleRegion = () => {
     const order = ['all', 'my', '세종특별자치시', '대전광역시', '서울특별시'];
@@ -3401,7 +3966,10 @@ function LobbyPage() {
       {/* 숨김 검색 토글 트리거 */}
       <button id="gt-lobby-search-toggle" type="button" className="hidden" onClick={() => setSearchOpen((v) => !v)} />
 
-      {/* 1. 상단 대분류 텍스트 탭 (Image 1, 2, 5, 6: 소셜 매치 | 게스트 | 팀 | 구장 예약) */}
+      {/* LIVE 경기 진행 중일 때 실시간 아레나 전광판 배너 자동 노출 */}
+      <LiveJumbotronBanner />
+
+      {/* 1. 상단 대분류 텍스트 탭 (소셜 매치 | 게스트 | 팀 | 구장 예약) */}
       <div className="flex items-center gap-5 border-b border-white/[.06] pb-2.5 pt-1">
         {[
           ['social', '소셜 매치'],
@@ -3550,18 +4118,27 @@ function LobbyPage() {
         </div>
       </div>
 
-      {/* ======================== [팀 탭 (Image 1: 팀원 모집)] ======================== */}
+      {/* ======================== [팀 탭 (팀원 모집 & 새 팀 개설)] ======================== */}
       {subTab === 'team' ? (
         <div className="space-y-4 pt-1">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-black text-white">팀원 모집</h2>
-            <button
-              type="button"
-              onClick={() => setTab('ranking')}
-              className="text-xs font-extrabold text-brand hover:underline"
-            >
-              시즌 개인 랭킹 보기 →
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => { setCreateTeamOpen(true); vibrate(6); }}
+                className="inline-flex items-center gap-1 rounded-full border border-neon/50 bg-neon/15 px-3 py-1 text-xs font-extrabold text-neon transition hover:bg-neon/25 active:scale-95"
+              >
+                <Icon name="Plus" size={12} /> 팀 만들기
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('ranking')}
+                className="text-xs font-extrabold text-brand hover:underline"
+              >
+                시즌 랭킹 →
+              </button>
+            </div>
           </div>
 
           {/* Image 1 필터 바: 좌측 [📍 지역] [전체 ∨] [▽ 필터] / 우측 [인기순 ∨] */}
@@ -3607,37 +4184,43 @@ function LobbyPage() {
             </button>
           </div>
 
-          {/* 팀원 모집 리스트 (Image 1: 좌측 원형 엠블럼 + 우측 팀명 / 지역 · 종목 · 멤버수) */}
+          {/* 팀원 모집 리스트 */}
           <div className="divide-y divide-white/[.06] rounded-2xl border border-white/[.06] bg-panel">
-            {filteredTeams.map((tm) => (
-              <button
-                key={tm.id}
-                type="button"
-                onClick={() => {
-                  vibrate(6);
-                  toast(`${tm.name} (${tm.region}) 입단/게스트 문의가 접수되었습니다 🏀`, 'success');
-                }}
-                className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition hover:bg-white/[.03] active:scale-[.99]"
-              >
-                <div
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-bebas text-base font-black tracking-wider shadow-inner"
-                  style={{
-                    background: `${tm.color}22`,
-                    color: tm.color,
-                    border: `1.5px solid ${tm.color}66`,
+            {filteredTeams.map((tm) => {
+              const joined = (joinedTeamIds || []).includes(tm.id);
+              return (
+                <button
+                  key={tm.id}
+                  type="button"
+                  onClick={() => {
+                    vibrate(6);
+                    setSelectedTeam(tm);
                   }}
+                  className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition hover:bg-white/[.03] active:scale-[.99]"
                 >
-                  {tm.badgeText}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[15px] font-extrabold text-white">{tm.name}</div>
-                  <div className="mt-0.5 truncate text-xs font-semibold text-white/50">
-                    {tm.region} · {tm.sport} · 멤버 {tm.members}
+                  <div
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full font-bebas text-base font-black tracking-wider shadow-inner"
+                    style={{
+                      background: `${tm.color}22`,
+                      color: tm.color,
+                      border: `1.5px solid ${tm.color}66`,
+                    }}
+                  >
+                    {tm.badgeText}
                   </div>
-                </div>
-                <Icon name="ChevronRight" size={16} className="shrink-0 text-white/30" />
-              </button>
-            ))}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-[15px] font-extrabold text-white">{tm.name}</span>
+                      {joined && <span className="rounded bg-neon px-1.5 py-0.5 text-[9px] font-black text-black">가입신청</span>}
+                    </div>
+                    <div className="mt-0.5 truncate text-xs font-semibold text-white/50">
+                      {tm.region} · {tm.sport} · 멤버 {tm.members + (joined ? 1 : 0)}
+                    </div>
+                  </div>
+                  <Icon name="ChevronRight" size={16} className="shrink-0 text-white/30" />
+                </button>
+              );
+            })}
           </div>
         </div>
       ) : (
@@ -3716,6 +4299,19 @@ function LobbyPage() {
               >
                 <span>마감 가리기</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => { setOnlyFav((v) => !v); vibrate(6); }}
+                className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-extrabold transition active:scale-95 ${
+                  onlyFav
+                    ? 'border-brand/60 bg-brand/20 text-brand'
+                    : 'border-white/10 bg-panel text-white/65 hover:text-white'
+                }`}
+              >
+                <Icon name="Heart" size={11} fill={onlyFav ? '#FF5500' : 'none'} />
+                <span>찜{(favIds || []).length > 0 ? ` ${(favIds || []).length}` : ''}</span>
+              </button>
             </div>
 
             <button
@@ -3736,8 +4332,6 @@ function LobbyPage() {
             </button>
           </div>
 
-          <DemoGuide />
-
           {/* 6. 메인 콘텐츠: 구장 예약 탭 vs 소셜 매치 / 게스트 리스트 */}
           {subTab === 'court' ? (
             <div className="divide-y divide-white/[.06] space-y-5">
@@ -3754,7 +4348,7 @@ function LobbyPage() {
             </div>
           ) : (
             <div className="space-y-2.5">
-              {(selectedDate !== 'all' || regionFilter !== 'all' || catFilter !== 'all' || hideClosed) &&
+              {(selectedDate !== 'all' || regionFilter !== 'all' || catFilter !== 'all' || hideClosed || onlyFav) &&
                 totalActiveCount > activeMatches.length && (
                   <button
                     type="button"
@@ -3763,6 +4357,7 @@ function LobbyPage() {
                       setRegionFilter('all');
                       setCatFilter('all');
                       setHideClosed(false);
+                      setOnlyFav(false);
                     }}
                     className="flex w-full items-center justify-between rounded-xl border border-brand/30 bg-brand/10 px-3.5 py-2.5 text-xs font-extrabold text-brand transition hover:bg-brand/15"
                   >
@@ -3812,6 +4407,8 @@ function LobbyPage() {
         open={!!selectedMatchForModal}
         onClose={() => setSelectedMatchForModal(null)}
       />
+      <TeamDetailModal team={selectedTeam} onClose={() => setSelectedTeam(null)} />
+      <CreateTeamModal open={createTeamOpen} onClose={() => setCreateTeamOpen(false)} />
     </div>
   );
 }
@@ -3820,7 +4417,7 @@ function LobbyPage() {
  * 11. USER: MY MATCHES (일정 탭 — Image 2 구조 완벽 반영) & RANKING
  * ===================================================================== */
 function MyMatchesPage() {
-  const { state, setTab } = useStore();
+  const { state, setTab, favIds } = useStore();
   const me = state.users[state.meId];
   const [hideCancelled, setHideCancelled] = useState(true);
   const [seasonFilter, setSeasonFilter] = useState('all');
@@ -3830,6 +4427,9 @@ function MyMatchesPage() {
   const upcoming = state.matches
     .filter((m) => m.status !== 'finished' && (!hideCancelled || m.status !== 'cancelled') && m.participants.includes(state.meId))
     .sort((a, b) => a.datetime - b.datetime);
+  const favMatches = state.matches
+    .filter((m) => m.status !== 'finished' && m.status !== 'cancelled' && (favIds || []).includes(m.id))
+    .sort((a, b) => a.datetime - b.datetime);
 
   const g = Math.max(1, me.totals.gp);
   const avgAbei = me.totals.gp ? (me.totals.abei / g).toFixed(1) : '10.0';
@@ -3838,7 +4438,8 @@ function MyMatchesPage() {
 
   return (
     <div className="space-y-5">
-      {/* 1. 상단 필터 바 (Image 2: 좌측 [전체 ∨] [취소 가리기(네온 그린)] / 우측 [📅 캘린더]) */}
+      <LiveJumbotronBanner />
+      {/* 1. 상단 필터 바 */}
       <div className="flex items-center justify-between gap-2 pt-1">
         <div className="flex items-center gap-2">
           <button
@@ -3931,6 +4532,14 @@ function MyMatchesPage() {
         )}
       </div>
 
+      {/* 찜한 관심 매치 섹션 */}
+      {favMatches.length > 0 && (
+        <div className="space-y-2.5">
+          <SectionTitle icon="Heart" title={`찜한 관심 매치 (${favMatches.length})`} sub="하트를 눌러 저장해 둔 매치를 바로 신청할 수 있어요" />
+          {favMatches.map((m) => <MatchCard key={m.id} m={m} compact />)}
+        </div>
+      )}
+
       {/* 4. 시즌별 공식 경기 기록 섹션 (Image 2 하단: '2026 가을 시즌 [진행 중] >' & '2026 여름 시즌 [7.2] >') */}
       <div className="space-y-5 border-t border-white/[.06] pt-5">
         {/* 2026 가을 시즌 */}
@@ -4017,61 +4626,178 @@ function GameRow({ g, onClick }) {
   );
 }
 
+
+/* =====================================================================
+ * 11B. USER: NBA SEASON LEADERBOARD & 1:1 RIVAL COMPARE (랭킹 대개편)
+ * ===================================================================== */
 function RankingPage() {
-  const { state } = useStore();
+  const { state, openCompare } = useStore();
+  const [cat, setCat] = useState('rating'); // 'rating' | 'ppg' | 'apg' | 'rpg' | 'def' | 'abei'
   const [posF, setPosF] = useState('ALL');
-  const all = Object.values(state.users).sort((a, b) => b.rating - a.rating);
+
+  const metricOf = (u, c) => {
+    const gp = Math.max(1, (u.totals && u.totals.gp) || 0);
+    const hasGp = Boolean(u.totals && u.totals.gp > 0);
+    if (c === 'rating') return { val: u.rating || 1000, text: `${u.rating || 1000}`, unit: 'PT' };
+    if (c === 'ppg') {
+      const v = hasGp ? +(u.totals.pts / gp).toFixed(1) : 0;
+      return { val: v, text: v.toFixed(1), unit: 'PPG' };
+    }
+    if (c === 'apg') {
+      const v = hasGp ? +(u.totals.ast / gp).toFixed(1) : 0;
+      return { val: v, text: v.toFixed(1), unit: 'APG' };
+    }
+    if (c === 'rpg') {
+      const v = hasGp ? +(u.totals.reb / gp).toFixed(1) : 0;
+      return { val: v, text: v.toFixed(1), unit: 'RPG' };
+    }
+    if (c === 'def') {
+      const v = hasGp ? +((u.totals.stl + u.totals.blk) / gp).toFixed(1) : 0;
+      return { val: v, text: v.toFixed(1), unit: 'S+B' };
+    }
+    const v = hasGp ? +(u.totals.abei / gp).toFixed(1) : 0;
+    return { val: v, text: v.toFixed(1), unit: 'EFF' };
+  };
+
+  const categories = [
+    ['rating', '종합 레이팅'],
+    ['ppg', '득점왕'],
+    ['apg', '어시스트왕'],
+    ['rpg', '리바운드왕'],
+    ['def', '수비왕'],
+    ['abei', 'ABEi 효율'],
+  ];
+
+  const all = Object.values(state.users).sort((a, b) => metricOf(b, cat).val - metricOf(a, cat).val);
   const list = all.filter((u) => posF === 'ALL' || u.position === posF || (POSITIONS[u.position] && POSITIONS[u.position].group === posF));
   const top3 = list.slice(0, 3);
   const myRank = all.findIndex((u) => u.id === state.meId) + 1;
   const me = state.users[state.meId];
   const podium = [top3[1], top3[0], top3[2]];
+
   return (
     <div className="space-y-4">
-      <SectionTitle icon="Trophy" title="시즌 레이팅 랭킹" sub="ABEi 기여도 가중치 기반 다이내믹 레이팅" />
-      <div className="no-scrollbar flex gap-2 overflow-x-auto">
-        {[['ALL', '전체'], ['G', '가드'], ['F', '포워드'], ['C', '센터']].map(([id, l]) => (
-          <button key={id} onClick={() => setPosF(id)} className={`shrink-0 rounded-full px-4 py-2 text-xs font-extrabold ${posF === id ? 'bg-white text-ink' : 'border border-white/10 bg-white/5 text-white/60'}`}>{l}</button>
+      <div className="flex items-end justify-between">
+        <div>
+          <div className="text-[10px] font-extrabold tracking-[.22em] text-brand">SEASON LEADERBOARD</div>
+          <h1 className="text-lg font-black leading-tight text-white">시즌 부문별 랭킹</h1>
+        </div>
+        <span className="rounded-full border border-[#22D3EE]/35 bg-[#22D3EE]/10 px-2.5 py-1 text-[10px] font-extrabold text-[#22D3EE]">
+          선수 터치 시 1:1 VS 비교
+        </span>
+      </div>
+
+      {/* 6개 부문별 타이틀 탭 */}
+      <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4">
+        {categories.map(([id, lbl]) => {
+          const on = cat === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => { setCat(id); vibrate(6); }}
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-extrabold transition active:scale-95 ${
+                on
+                  ? 'border-brand bg-brand text-black glow-orange'
+                  : 'border-white/10 bg-panel text-white/65 hover:text-white'
+              }`}
+            >
+              {lbl}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 포지션 필터 */}
+      <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+        {[['ALL', '전체 포지션'], ['G', '가드 (G)'], ['F', '포워드 (F)'], ['C', '센터 (C)']].map(([id, l]) => (
+          <button key={id} onClick={() => setPosF(id)}
+            className={`shrink-0 rounded-full px-3.5 py-1.5 text-[11px] font-extrabold transition ${
+              posF === id ? 'bg-white text-ink' : 'border border-white/10 bg-white/5 text-white/55 hover:text-white'
+            }`}>{l}</button>
         ))}
       </div>
-      <Card className="flex items-end justify-center gap-3 px-3 pb-4 pt-6">
-        {podium.map((u, i) => u && (
-          <div key={u.id} className="flex w-1/3 flex-col items-center text-center">
-            <div className="relative">
-              {i === 1 && <Icon name="Crown" size={22} className="absolute -top-6 left-1/2 -translate-x-1/2 text-yellow-400" fill="#FACC15" />}
-              <Avatar user={u} size={i === 1 ? 58 : 46} ring={u.id === state.meId} />
-            </div>
-            <div className="mt-2 w-full truncate text-xs font-bold">{u.nickname}</div>
-            <div className="font-bebas text-lg text-brand">{u.rating}</div>
-            <div className={`mt-1 flex w-full items-start justify-center rounded-t-xl bg-gradient-to-b pt-2 font-bebas text-3xl ${i === 1 ? 'h-20 from-yellow-400/30 text-yellow-300' : i === 0 ? 'h-14 from-slate-300/25 text-slate-300' : 'h-10 from-amber-700/30 text-amber-600'} to-transparent`}>
-              {i === 1 ? 1 : i === 0 ? 2 : 3}
-            </div>
-          </div>
-        ))}
+
+      {/* Top 3 아레나 포디움 */}
+      <Card className="relative overflow-hidden px-3 pb-4 pt-6">
+        <CourtLinesSvg color="#FF5500" opacity={0.07} className="absolute inset-0 h-full w-full" />
+        <div className="relative flex items-end justify-center gap-3">
+          {podium.map((u, i) => {
+            if (!u) return null;
+            const m = metricOf(u, cat);
+            return (
+              <button
+                key={u.id}
+                type="button"
+                onClick={() => openCompare && openCompare(u.id)}
+                className="flex w-1/3 flex-col items-center text-center transition hover:scale-[1.03] active:scale-95"
+              >
+                <div className="relative">
+                  {i === 1 && <Icon name="Crown" size={22} className="absolute -top-6 left-1/2 -translate-x-1/2 text-yellow-400" fill="#FACC15" />}
+                  <Avatar user={u} size={i === 1 ? 58 : 46} ring={u.id === state.meId} />
+                </div>
+                <div className="mt-2 w-full truncate text-xs font-extrabold text-white">{u.nickname}</div>
+                <div className="font-bebas text-lg leading-tight text-brand">
+                  {m.text} <span className="text-[10px] text-white/45">{m.unit}</span>
+                </div>
+                <div className={`mt-1 flex w-full items-start justify-center rounded-t-xl bg-gradient-to-b pt-2 font-bebas text-3xl ${
+                  i === 1 ? 'h-20 from-yellow-400/30 text-yellow-300' : i === 0 ? 'h-14 from-slate-300/25 text-slate-300' : 'h-10 from-amber-700/30 text-amber-600'
+                } to-transparent`}>
+                  {i === 1 ? 1 : i === 0 ? 2 : 3}
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </Card>
+
+      {/* 전체 리더보드 리스트 (터치 시 1:1 VS 레이더 모달 오픈) */}
       <Card className="divide-y divide-white/5">
-        {list.map((u, i) => (
-          <div key={u.id} className={`flex items-center gap-3 px-4 py-3 ${u.id === state.meId ? 'bg-neon/[.06]' : ''}`}>
-            <div className={`w-6 text-center font-bebas text-xl ${i < 3 ? 'text-brand' : 'text-white/35'}`}>{i + 1}</div>
-            <Avatar user={u} size={34} />
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5 truncate text-sm font-bold">{u.nickname}{u.id === state.meId && <span className="rounded bg-neon px-1 text-[9px] font-black text-black">나</span>}</div>
-              <div className="flex items-center gap-1.5 text-[10px] text-white/40"><PosChip pos={u.position} /> {u.totals.wins}승 {u.totals.losses}패{u.badges[0] && <span className="truncate">· {BADGES[u.badges[0]].label}</span>}</div>
-            </div>
-            <div className="text-right">
-              <div className="font-bebas text-xl leading-none">{u.rating}</div>
-              <TierChip rating={u.rating} className="mt-0.5" />
-            </div>
-          </div>
-        ))}
+        {list.map((u, i) => {
+          const m = metricOf(u, cat);
+          return (
+            <button
+              key={u.id}
+              type="button"
+              onClick={() => openCompare && openCompare(u.id)}
+              className={`flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-white/[.04] active:scale-[.99] ${
+                u.id === state.meId ? 'bg-neon/[.07]' : ''
+              }`}
+            >
+              <div className={`w-6 text-center font-bebas text-xl ${i < 3 ? 'text-brand' : 'text-white/35'}`}>{i + 1}</div>
+              <Avatar user={u} size={34} />
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 truncate text-sm font-extrabold text-white">
+                  {u.nickname}
+                  {u.id === state.meId && <span className="rounded bg-neon px-1 text-[9px] font-black text-black">나</span>}
+                  <JerseyBadge user={u} />
+                </div>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-white/45">
+                  <PosChip pos={u.position} />
+                  <span>{u.totals.wins}승 {u.totals.losses}패</span>
+                  {u.badges && u.badges[0] && BADGES[u.badges[0]] && <span className="truncate">· {BADGES[u.badges[0]].label}</span>}
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="font-bebas text-xl leading-none text-white">
+                  {m.text} <span className="text-[10px] text-brand">{m.unit}</span>
+                </div>
+                <TierChip rating={u.rating} className="mt-0.5" />
+              </div>
+            </button>
+          );
+        })}
       </Card>
+
       {me && (
         <div className="sticky bottom-20 z-10">
-          <div className="flex items-center gap-3 rounded-2xl border border-neon/30 bg-panel/95 px-4 py-3 backdrop-blur">
+          <div className="flex items-center gap-3 rounded-2xl border border-neon/35 bg-panel/95 px-4 py-3 shadow-xl backdrop-blur">
             <span className="text-xs font-bold text-white/50">내 순위</span>
             <span className="font-bebas text-2xl text-neon">#{myRank}</span>
             <span className="text-xs text-white/40">/ {all.length}명</span>
-            <span className="ml-auto font-bebas text-xl">{me.rating} PT</span>
+            <span className="ml-auto font-bebas text-xl text-white">
+              {metricOf(me, cat).text} <span className="text-xs text-brand">{metricOf(me, cat).unit}</span>
+            </span>
             <TierChip rating={me.rating} />
           </div>
         </div>
@@ -4470,12 +5196,100 @@ function MyPage() {
 }
 
 /* =====================================================================
- * 15. RESULT VIEW & RECORDS
+ * 15. RESULT VIEW (POTG MVP 카드 & 인스타 공유용 디지털 기록 포스터)
  * ===================================================================== */
+function ShareCardModal({ open, onClose, match, meRow, potgRow }) {
+  const { state, toast } = useStore();
+  if (!open || !match || !meRow) return null;
+  const me = state.users[state.meId];
+  const r = match.result;
+  const t = getTier(meRow.after);
+  const copyText = () => {
+    const txt = `[GARBAGE TIME 공식 기록] ${match.title} (${match.court})\nFINAL ${r.scoreA} : ${r.scoreB} | ${me.nickname} (#${getJerseyNum(me)}) · ${meRow.stats.pts}PTS ${meRow.stats.reb}REB ${meRow.stats.ast}AST | ABEi ${meRow.abei.toFixed(1)} | 레이팅 ${meRow.after} PT (${signed(meRow.delta)})`;
+    copyAddress(txt, toast);
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} title="📸 인스타 스토리 공유 카드">
+      <div className="space-y-4 p-5">
+        {/* 9:16 스타일 다크 코트 공식 기록 포스터 */}
+        <div
+          className="relative overflow-hidden rounded-[28px] border-2 p-6 text-center shadow-2xl"
+          style={{
+            borderColor: `${t.color}88`,
+            background: `linear-gradient(155deg, #0D1017 0%, ${t.color}33 52%, rgba(255,85,0,0.28) 100%)`,
+          }}
+        >
+          <CourtLinesSvg color={t.color} opacity={0.18} className="absolute inset-0 h-full w-full" />
+          <div className="relative space-y-4">
+            <div className="flex items-center justify-between text-[10px] font-black tracking-[.22em] text-white/60">
+              <span>GARBAGE TIME OFFICIAL</span>
+              <span>{fmtShort(match.datetime)}</span>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-black/45 px-4 py-3 backdrop-blur">
+              <div className="truncate text-xs font-extrabold text-white/75">{match.court}</div>
+              <div className="mt-1 flex items-center justify-center gap-4">
+                <span className="font-bebas text-4xl text-brand">{r.scoreA}</span>
+                <span className="font-bebas text-lg text-white/35">FINAL</span>
+                <span className="font-bebas text-4xl text-[#22D3EE]">{r.scoreB}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-col items-center">
+              <TierEmblem rating={meRow.after} size={74} glow />
+              <div className="mt-2 flex items-center gap-1.5">
+                <span className="text-xl font-black text-white">{me.nickname}</span>
+                <JerseyBadge user={me} />
+              </div>
+              {potgRow && potgRow.id === me.id && (
+                <span className="mt-1 rounded-full border border-yellow-400/50 bg-yellow-400/20 px-3 py-0.5 text-[10px] font-black text-yellow-300">
+                  👑 PLAYER OF THE GAME
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-4 gap-2">
+              {[
+                ['PTS', meRow.stats.pts, 'text-brand'],
+                ['REB', meRow.stats.reb, 'text-neon'],
+                ['AST', meRow.stats.ast, 'text-[#22D3EE]'],
+                ['ABEi', meRow.abei.toFixed(1), 'text-yellow-300'],
+              ].map(([k, v, cls]) => (
+                <div key={k} className="rounded-xl border border-white/10 bg-black/50 py-2.5">
+                  <div className={`font-bebas text-2xl leading-none ${cls}`}>{v}</div>
+                  <div className="mt-0.5 text-[9px] font-extrabold text-white/45">{k}</div>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between rounded-2xl border border-neon/40 bg-black/60 px-4 py-3">
+              <div className="text-left">
+                <div className="text-[9px] font-extrabold tracking-widest text-white/45">NEW RATING</div>
+                <div className="font-bebas text-3xl leading-none text-white">{meRow.after} <span className="text-sm text-brand">PT</span></div>
+              </div>
+              <DeltaChip delta={meRow.delta} size="lg" />
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <Btn variant="ghost" onClick={onClose}>닫기</Btn>
+          <Btn variant="neon" onClick={copyText}><Icon name="Copy" size={15} /> 기록 텍스트 복사</Btn>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function ResultBody({ match, onDashboard }) {
-  const { state } = useStore();
+  const { state, openCompare } = useStore();
+  const [shareOpen, setShareOpen] = useState(false);
   const r = match.result;
   const meRow = r.rows.find((x) => x.id === state.meId);
+  const potgRow = [...r.rows].sort((a, b) => b.abei - a.abei)[0];
+  const potgUser = potgRow ? state.users[potgRow.id] : null;
+
   return (
     <div className="p-5">
       <div className="flex items-center justify-center gap-5">
@@ -4483,16 +5297,44 @@ function ResultBody({ match, onDashboard }) {
         <div className="text-center"><div className="font-bebas text-xl text-white/30">FINAL</div><div className="text-[10px] text-white/35">{fmtShort(match.datetime)}</div></div>
         <div className="text-center"><div className="font-bebas text-lg text-teamb">TEAM B</div><div className={`font-bebas text-6xl leading-none ${r.winner === 'B' ? 'text-white' : 'text-white/40'}`}>{r.scoreB}</div>{r.winner === 'B' && <div className="text-[10px] font-black text-neon">WIN</div>}</div>
       </div>
-      {meRow && (
-        <div className="mt-4 flex items-center gap-3 rounded-xl border border-neon/30 bg-neon/[.06] p-3">
-          <Avatar user={state.users[state.meId]} size={36} ring />
-          <div className="min-w-0 flex-1 text-xs">
-            <div className="font-extrabold">내 캐릭터 결과 · {meRow.result === 'W' ? '승리' : meRow.result === 'L' ? '패배' : '무승부'}</div>
-            <div className="text-white/50">ABEi {meRow.abei.toFixed(1)} · 가중치 ×{meRow.weight.toFixed(2)} · {meRow.before} → <b className="text-white">{meRow.after}</b>{meRow.tierAfter !== meRow.tierBefore && <b className="ml-1 text-neon">🚀 {getTier(meRow.after).name} 승급!</b>}</div>
+
+      {/* 👑 POTG (Player of the Game) MVP 카드 */}
+      {potgRow && (
+        <button
+          type="button"
+          onClick={() => openCompare && openCompare(potgRow.id)}
+          className="mt-4 flex w-full items-center gap-3 rounded-2xl border border-yellow-400/50 bg-gradient-to-r from-yellow-400/15 via-ink to-brand/15 p-3.5 text-left transition hover:brightness-110"
+        >
+          <span className="text-2xl">👑</span>
+          <div className="min-w-0 flex-1">
+            <div className="text-[10px] font-black tracking-widest text-yellow-300">PLAYER OF THE GAME · 경기 MVP</div>
+            <div className="truncate text-sm font-black text-white">
+              {potgRow.nickname} {potgUser && <span className="text-xs text-white/55">(#{getJerseyNum(potgUser)} · {potgRow.position})</span>}
+            </div>
+            <div className="mt-0.5 text-[11px] font-bold text-white/60">
+              {potgRow.stats.pts}득점 · {potgRow.stats.reb}리바 · {potgRow.stats.ast}어시 · ABEi <b className="text-yellow-300">{potgRow.abei.toFixed(1)}</b>
+            </div>
           </div>
-          <DeltaChip delta={meRow.delta} />
+          <DeltaChip delta={potgRow.delta} />
+        </button>
+      )}
+
+      {meRow && (
+        <div className="mt-3 space-y-2.5">
+          <div className="flex items-center gap-3 rounded-xl border border-neon/30 bg-neon/[.06] p-3">
+            <Avatar user={state.users[state.meId]} size={36} ring />
+            <div className="min-w-0 flex-1 text-xs">
+              <div className="font-extrabold">내 공식 결과 · {meRow.result === 'W' ? '승리' : meRow.result === 'L' ? '패배' : '무승부'}</div>
+              <div className="text-white/50">ABEi {meRow.abei.toFixed(1)} · 가중치 ×{meRow.weight.toFixed(2)} · {meRow.before} → <b className="text-white">{meRow.after}</b>{meRow.tierAfter !== meRow.tierBefore && <b className="ml-1 text-neon">🚀 {getTier(meRow.after).name} 승급!</b>}</div>
+            </div>
+            <DeltaChip delta={meRow.delta} />
+          </div>
+          <Btn variant="outline" className="w-full py-2.5 text-xs" onClick={() => setShareOpen(true)}>
+            📸 인스타 공유용 기록 카드 만들기
+          </Btn>
         </div>
       )}
+
       {['A', 'B'].map((t) => (
         <div key={t} className="mt-4">
           <div className="mb-1.5 flex items-center justify-between text-xs font-bold">
@@ -4506,7 +5348,7 @@ function ResultBody({ match, onDashboard }) {
               </thead>
               <tbody className="divide-y divide-white/5">
                 {r.rows.filter((x) => x.team === t).sort((a, b) => b.delta - a.delta).map((x) => (
-                  <tr key={x.id} className={x.id === state.meId ? 'bg-neon/[.06]' : ''}>
+                  <tr key={x.id} onClick={() => openCompare && openCompare(x.id)} className={`cursor-pointer transition hover:bg-white/[.04] ${x.id === state.meId ? 'bg-neon/[.06]' : ''}`}>
                     <td className="px-2 py-2 font-bold"><span className="whitespace-nowrap">{x.nickname}{x.id === state.meId && <span className="ml-1 text-neon">(나)</span>}</span></td>
                     {STAT_KEYS.map((k) => <td key={k} className={`px-2 py-2 text-center font-mono ${k === 'pts' ? 'font-bold text-brand' : (k === 'pf' && x.stats.pf >= 4) ? 'text-red-400' : 'text-white/70'}`}>{x.stats[k]}</td>)}
                     <td className="px-2 py-2 text-center font-mono font-bold">{x.abei.toFixed(1)}</td>
@@ -4525,21 +5367,38 @@ function ResultBody({ match, onDashboard }) {
         weight = clip(ABEi ÷ 팀평균ABEi, 0.5, 1.5) · 승리 Δ = +25 × w · 패배 Δ = −20 ÷ w
       </div>
       {onDashboard && meRow && (
-        <Btn variant="neon" className="mt-4 w-full py-3.5" onClick={onDashboard}><Icon name="ChartLine" size={16} /> 유저 모드로 전환 → 내 대시보드에서 확인하기</Btn>
+        <Btn variant="neon" className="mt-4 w-full py-3.5" onClick={onDashboard}><Icon name="ChartLine" size={16} /> 내 선수 카드 대시보드에서 확인하기</Btn>
       )}
+      <ShareCardModal open={shareOpen} onClose={() => setShareOpen(false)} match={match} meRow={meRow} potgRow={potgRow} />
     </div>
   );
 }
-
 /* =====================================================================
- * 16. APP ROOT (유저 앱 · 모바일 앱 쉘)
+ * 16. APP ROOT (유저 앱 · 모바일 앱 쉘 — 프로덕션 배포 버전)
  * ===================================================================== */
+const FAV_MATCHES_KEY = 'gt_fav_matches_v1';
+const CUSTOM_TEAMS_KEY = 'gt_custom_teams_v1';
+const JOINED_TEAMS_KEY = 'gt_joined_teams_v1';
+
 function App() {
   const [state, dispatch] = useReducer(reducer, null, loadState);
   const [tab, setTabRaw] = useState(() => (location.hash === '#my' ? 'my' : 'lobby'));
   const [theme, setTheme] = useState(() => { try { return localStorage.getItem('gt_theme') === 'light' ? 'light' : 'dark'; } catch (e) { return 'dark'; } });
   const [toasts, setToasts] = useState([]);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [notiOpen, setNotiOpen] = useState(false);
+  const [compareUserId, setCompareUserId] = useState(null);
+  const [liveMatchId, setLiveMatchId] = useState(null);
+
+  const [favIds, setFavIds] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(FAV_MATCHES_KEY) || '[]'); } catch (e) { return []; }
+  });
+  const [customTeams, setCustomTeams] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(CUSTOM_TEAMS_KEY) || '[]'); } catch (e) { return []; }
+  });
+  const [joinedTeamIds, setJoinedTeamIds] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(JOINED_TEAMS_KEY) || '[]'); } catch (e) { return []; }
+  });
 
   useSharedPersistence(state, dispatch, setTheme);
 
@@ -4558,41 +5417,52 @@ function App() {
   }, []);
   const setTab = useCallback((t) => { setTabRaw(t); window.scrollTo({ top: 0, behavior: 'smooth' }); }, []);
 
-  useEffect(() => { if (!state.auth) setTabRaw('lobby'); }, [state.auth]);
+  const toggleFav = useCallback((matchId) => {
+    setFavIds((prev) => {
+      const has = prev.includes(matchId);
+      const next = has ? prev.filter((id) => id !== matchId) : [...prev, matchId];
+      try { localStorage.setItem(FAV_MATCHES_KEY, JSON.stringify(next)); } catch (e) {}
+      toast(has ? '관심 매치에서 해제되었습니다' : '관심 매치에 저장되었습니다 ❤️');
+      return next;
+    });
+  }, [toast]);
 
-  // 로그인 및 온보딩 완료 후 메인 화면 진입 시 첫 방문 이용 가이드 자동 노출
-  const isOnboarded = Boolean(state.auth && state.meId && state.users[state.meId]);
-  useEffect(() => {
-    if (isOnboarded) {
-      try {
-        if (localStorage.getItem('gt_guide_seen') !== 'true') {
-          setGuideOpen(true);
-        }
-      } catch (e) {}
-    } else {
-      setGuideOpen(false);
-    }
-  }, [isOnboarded]);
-
-  const openGuide = useCallback(() => setGuideOpen(true), []);
-  const closeGuide = useCallback(() => {
-    try { localStorage.setItem('gt_guide_seen', 'true'); } catch (e) {}
-    setGuideOpen(false);
+  const addCustomTeam = useCallback((team) => {
+    setCustomTeams((prev) => {
+      const next = [team, ...prev];
+      try { localStorage.setItem(CUSTOM_TEAMS_KEY, JSON.stringify(next)); } catch (e) {}
+      return next;
+    });
   }, []);
 
-  // 매니저 콘솔(admin.html)에서 공식 기록이 전송되면 실시간 알림
+  const toggleJoinTeam = useCallback((teamId) => {
+    setJoinedTeamIds((prev) => {
+      const next = prev.includes(teamId) ? prev.filter((id) => id !== teamId) : [...prev, teamId];
+      try { localStorage.setItem(JOINED_TEAMS_KEY, JSON.stringify(next)); } catch (e) {}
+      return next;
+    });
+  }, []);
+
+  useEffect(() => { if (!state.auth) setTabRaw('lobby'); }, [state.auth]);
+
+  const isOnboarded = Boolean(state.auth && state.meId && state.users[state.meId]);
+  const openGuide = useCallback(() => setGuideOpen(true), []);
+  const closeGuide = useCallback(() => setGuideOpen(false), []);
+  const openNoti = useCallback(() => setNotiOpen(true), []);
+  const openCompare = useCallback((uid) => { vibrate(6); setCompareUserId(uid); }, []);
+  const openLive = useCallback((mid) => { vibrate(8); setLiveMatchId(mid); }, []);
+
   const me = state.meId ? state.users[state.meId] : null;
   const latestId = me && me.games && me.games[0] ? me.games[0].matchId : null;
   const prevLatest = useRef(latestId);
   useEffect(() => {
     if (latestId && prevLatest.current !== latestId) {
       let on = true; try { on = readNotify().stat; } catch (e) {}
-      if (on) toast('🏁 매니저가 공식 기록을 전송했어요! 마이페이지에서 확인하세요', 'success');
+      if (on) toast('🏁 공식 경기 기록이 반영되었어요! 마이페이지에서 확인하세요', 'success');
     }
     prevLatest.current = latestId;
   }, [latestId]);
 
-  // 매니저 콘솔(admin.html)에서 새 매치가 개설되면 실시간 알림
   const mgrMatchCount = (state.matches || []).filter((m) => isManagerMatch(m)).length;
   const prevMgrCount = useRef(mgrMatchCount);
   useEffect(() => {
@@ -4603,7 +5473,13 @@ function App() {
     prevMgrCount.current = mgrMatchCount;
   }, [mgrMatchCount]);
 
-  const ctx = { state, dispatch, tab, setTab, toast, theme, setTheme, openGuide };
+  const ctx = {
+    state, dispatch, tab, setTab, toast, theme, setTheme,
+    openGuide, openNoti,
+    favIds, toggleFav,
+    openCompare, openLive,
+    customTeams, addCustomTeam, joinedTeamIds, toggleJoinTeam,
+  };
 
   let screen;
   if (!state.auth) screen = <LoginScreen />;
@@ -4625,11 +5501,13 @@ function App() {
 
   return (
     <Store.Provider value={ctx}>
-      {/* 모바일 앱 쉘: PC/태블릿에서도 480px 폭으로 중앙 정렬 (overflow-x-clip: sticky 헤더 유지) */}
       <div className="app-shell court-bg relative mx-auto min-h-[100dvh] w-full max-w-[480px] overflow-x-clip">
         {screen}
       </div>
       <WelcomeGuideModal open={guideOpen && isOnboarded} onClose={closeGuide} />
+      <NotificationsModal open={notiOpen && isOnboarded} onClose={() => setNotiOpen(false)} />
+      <PlayerCompareModal userId={compareUserId} onClose={() => setCompareUserId(null)} />
+      <LiveJumbotronModal matchId={liveMatchId} onClose={() => setLiveMatchId(null)} />
       <Toasts items={toasts} />
     </Store.Provider>
   );
